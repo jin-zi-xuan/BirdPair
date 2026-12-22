@@ -10,7 +10,7 @@ static U *pixels;
 static H dc,win;
 static Rect area;
 static Point pos,start,origin;
-static int drag,moved,tick,still,dir=-1,width=240,menu;
+static int drag,moved,tick,still,vertical=-1,dir=-1,width=240,menu;
 static void bounds(){
  SystemParametersInfoA(48,0,&area,0);
 }
@@ -37,9 +37,13 @@ static void advance(){
  tick=(tick+1)%9600;
  if(++age>=2*duration[mode])nextAction();
  if(mode==WALK&&!still){
-  pos.x+=dir;
-  if(pos.x<=area.left||pos.x+width>=area.right)dir=-dir;
+  pos.x+=dir*2;
+  pos.y+=vertical;
   clamp();
+  if(pos.x<=area.left)dir=1;
+  else if(pos.x+width>=area.right)dir=-1;
+  if(pos.y<=area.top)vertical=1;
+  else if(pos.y+width*212/320>=area.bottom)vertical=-1;
  }
 }
 static int wave(int t,int n){
@@ -137,6 +141,7 @@ static H proc(H h,U msg,H w,H l){
  case 0x205:{
   menu=1;GetCursorPos(&pt);H m=CreatePopupMenu();
   AppendMenuW(m,0,1,L"贴贴");
+  AppendMenuW(m,0,10,L"现在去散步");
   AppendMenuW(m,0,5,L"轮流跳高");AppendMenuW(m,0,6,L"双鸟舞会");
   AppendMenuW(m,0,7,L"打瞌睡");AppendMenuW(m,0,8,L"来回顶球");
   AppendMenuW(m,0,9,L"互相鞠躬");AppendMenuW(m,2048,0,0);
@@ -148,7 +153,8 @@ static H proc(H h,U msg,H w,H l){
   if(action==4)ExitProcess(0);
   if(action==1)play(HUG);
   if(action>=5&&action<=9)play(action);
-  if(action==2)still=!still;
+  if(action==10){still=0;play(WALK);}
+  if(action==2){still=!still;if(!still)play(WALK);else if(mode==WALK)nextAction();}
   if(action==3){
    int old=width;width=width==240?320:width==320?160:240;
    pos.x+=(old-width)/2;pos.y+=(old-width)*212/320;clamp();
