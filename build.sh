@@ -5,7 +5,7 @@ for img in pair back side hug;do
  convert "$img.png" -alpha associate -depth 8 BGRA:-
 done > frames.bin
 test "$(stat -c%s frames.bin)" = 1085440
-echo '.section .rodata; .global sprites; sprites: .incbin "frames.bin"' | as -o sprites.o
+echo '.section .rodata; .balign 4; .global sprites; sprites: .incbin "frames.bin"; .global cuddle; cuddle: .incbin "cuddle.bin"' | as -o sprites.o
 imports(){
  name=$1;shift
  { echo "LIBRARY $name.dll";echo EXPORTS; printf '%s\n' "$@"; } > "$name.def"

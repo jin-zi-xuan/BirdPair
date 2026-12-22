@@ -12,7 +12,7 @@ jobs:
         run: |
           $bird = Start-Process .\BirdPair.exe -PassThru
           try {
-            Start-Sleep -Seconds 24
+            Start-Sleep -Seconds 55
             $bird.Refresh()
             if ($bird.HasExited) { throw "BirdPair exited ($($bird.ExitCode))" }
             if (!$bird.Responding) { throw 'Window unresponsive' }

@@ -10,7 +10,7 @@ static U *pixels;
 static H dc,win;
 static Rect area;
 static Point pos,start,origin;
-static int drag,moved,tick,hug,still,dir=-1,width=240,menu;
+static int drag,moved,tick,still,dir=-1,width=240,menu;
 static void bounds(){
  SystemParametersInfoA(48,0,&area,0);
 }
@@ -20,36 +20,95 @@ static void clamp(){
  if(pos.x<area.left)pos.x=area.left;
  if(pos.y<area.top)pos.y=area.top;
 }
-static void paint(){
- int stage=tick%520;
- int frame=hug?3:stage<230?0:stage<295?1:stage<375?2:stage<448?3:0;
- int walk=!still&&!hug&&!drag&&!menu&&stage>=50&&stage<145;
- if(walk){
+extern const unsigned char cuddle[];
+enum {IDLE, WALK, BACK, LOOK, HUG, JUMP, DANCE, SLEEP, BALL, BOW};
+static int mode,age,indexAuto;
+static const int duration[]={65,92,59,48,81,88,128,145,120,74};
+static const unsigned char sequence[]={IDLE,JUMP,LOOK,HUG,WALK,BALL,IDLE,BOW,BACK,DANCE,LOOK,HUG,SLEEP,WALK};
+static void play(int next){mode=next;age=0;}
+static void advance(){
+ tick=(tick+1)%9600;
+ if(++age>=duration[mode]){
+  indexAuto=(indexAuto+1)%sizeof(sequence);
+  play(sequence[indexAuto]);
+ }
+ if(mode==WALK&&!still){
   pos.x+=dir;
   if(pos.x<=area.left||pos.x+width>=area.right)dir=-dir;
   clamp();
  }
+}
+static int wave(int t,int n){
+ int k=t%(2*n);return k<n?k:2*n-k;
+}
+static int arc(int t,int n,int height){
+ int k=t%n;return 4*k*(n-k)*height/(n*n);
+}
+static int movieFrame(){
+ static const unsigned char delays[]={7,6,7,13,7,7,6,7,7,13,7,6,7,7,13,7,6,7,7,6,7,13,7,7,13,7,6,7,13,7,13,7,13,7,7,6,7,7,6,7,7,7};
+ int time=age*4;
+ for(int i=0;i<42;i++){if(time<delays[i])return i;time-=delays[i];}
+ return 41;
+}
+static void icon(int cx,int cy,const unsigned char *rows,U color,int s){
+ int unit=(width*s+159)/320;
+ for(int j=0;j<8*unit;j++)for(int i=0;i<8*unit;i++){
+  int x=cx*width/320+i-4*unit,y=cy*width/320+j-4*unit;
+  if((rows[j/unit]&(128>>(i/unit)))&&(unsigned)x<width&&(unsigned)y<width*212/320)pixels[y*320+x]=color;
+ }
+}
+static void render(){
+ static const unsigned char heart[]={0,102,255,255,126,60,24,0},note[]={15,9,15,9,9,57,123,48},zzz[]={0,126,6,12,24,48,126,0},ball[]={60,126,255,255,255,255,126,60},shine[]={0,48,96,0,0,0,0,0};
+ int f=mode==BACK?1:mode==LOOK||mode==BALL||mode==BOW?2:0;
+ int h=width*212/320;
+ for(int y=0;y<h;y++)for(int x=0;x<width;x++)pixels[y*320+x]=0;
+ if(mode==HUG){
+  const U *palette=(const U *)cuddle;
+  const unsigned char *src=cuddle+1024+movieFrame()*208*112;
+  for(int y=0;y<h;y++){
+   int row=y*212/h-40;
+   if(row<0)continue;
+   for(int x=0;x<width;x++){
+    int k=src[(row*112/172)*208+x*208/width];
+    if(k!=cuddle[1024])pixels[y*320+x]=palette[k]|0xff000000;
+   }
+  }
+  icon(156,25-wave(age,12),heart,0xfff37688,3);
+  return;
+ }
+ for(int side=0;side<2;side++){
+  int t=age+side*11,up=wave(tick+side*20,32)/10,tilt=0,dx=0,squash=0;
+  int sign=side?-1:1;
+  if(mode==WALK&&!still)up=arc(t,12,9);
+  if(mode==JUMP){up=arc(t,22,55);tilt=(wave(t,11)-5)*2;}
+  if(mode==DANCE){tilt=(wave(age,16)-8)*3;up=arc(age+side*8,16,21);dx=sign*6;}
+  if(mode==BACK)dx=sign*wave(age,10);
+  if(mode==SLEEP){squash=17+wave(t,32)/4;tilt=sign*5;}
+  if(mode==BOW){int a=arc(age,37,18);tilt=sign*a;dx=sign*a/3;squash=a;}
+  if(mode==BALL){int a=wave(age+side*24,24);up=a<7?(7-a)*2:0;tilt=sign*up/2;}
+  for(int y=0;y<h;y++){
+   int v=y*212/h+up+(tilt<0?-tilt:tilt)/2;
+   if(v>=212)continue;
+   for(int x=0;x<width;x++){
+    int u=x*320/width-dx;
+    int sx=u+(v-162)*tilt/100;
+    int sy=v-(u-80-side*160)*tilt/100-(212-v)*squash/100;
+    if((unsigned)(sx-side*160)>=160||(unsigned)sy>=212)continue;
+    U c=sprites[(f*212+sy)*320+sx];
+    if(c)pixels[y*320+x]=c;
+   }
+  }
+  if(mode==DANCE)icon(67+side*182,52-wave(t,24),note,side?0xfff9bd50:0xff82b6f5,3);
+  if(mode==SLEEP)icon(78+side*160,78-wave(t,30),zzz,0xff90b7db,3);
+ }
+ if(mode==BALL){
+  int x=92+wave(age,24)*136/24,y=100-arc(age,24,73);
+  icon(x,y,ball,0xffec9252,4);icon(x,y,shine,0xffffebaa,4);
+ }
+}
+static void paint(){
  Point size={width,width*212/320},zero={0,0};
- int rhythm=tick%64;
- int lift=(rhythm<32?rhythm:64-rhythm)/14;
- if(walk){int step=tick%12;lift=step*(12-step)/5;}
- for(int y=0;y<size.y;y++){
-  for(int x=0;x<width;x++){
-   int offset=frame==3||x<width/2?lift:(walk?7-lift:2-lift); int row=(y+offset)*212/size.y;
-   U color=row<212?sprites[(frame*212+row)*320+x*320/width]:0;
-   pixels[y*320+x]=color;
-  }
- }
- if(frame==3){
-  int unit=width/100;
-  int top=4+(tick%32<16?tick%32:32-tick%32)/4;
-  for(int y=0;y<9*unit;y++)for(int x=0;x<11*unit;x++){
-   int a=x/unit-5,b=y/unit;
-   if(a<0)a=-a;
-   if((b==0&&a>=2&&a<=4)||(b==1&&a>=1)||(b>=2&&a<=8-b))
-    pixels[(top+y)*320+width/2-5*unit+x]=0xffee7785;
-  }
- }
+ render();
  U blend=0x01ff0000;
  if(!UpdateLayeredWindow(win,0,&pos,&size,dc,&zero,0,&blend,2))ExitProcess(3);
 }
@@ -57,7 +116,7 @@ static H proc(H h,U msg,H w,H l){
  Point pt;
  switch(msg){
  case 0x113:
-  if(!drag&&!menu){tick++;if(hug)hug--;paint();}
+  if(!drag&&!menu){advance();paint();}
   return 0;
  case 0x201:
   GetCursorPos(&start);origin=pos;drag=1;moved=0;SetCapture(h);return 0;
@@ -69,19 +128,23 @@ static H proc(H h,U msg,H w,H l){
    }
   }return 0;
  case 0x202:
-  if(drag&&!moved)hug=82;
+  if(drag&&!moved)play(HUG);
   drag=0;ReleaseCapture();paint();return 0;
  case 0x215:drag=0;return 0;
  case 0x205:{
   menu=1;GetCursorPos(&pt);H m=CreatePopupMenu();
   AppendMenuW(m,0,1,L"贴贴");
+  AppendMenuW(m,0,5,L"轮流跳高");AppendMenuW(m,0,6,L"双鸟舞会");
+  AppendMenuW(m,0,7,L"打瞌睡");AppendMenuW(m,0,8,L"来回顶球");
+  AppendMenuW(m,0,9,L"互相鞠躬");AppendMenuW(m,2048,0,0);
   AppendMenuW(m,0,2,still?L"继续散步":L"停止散步");
   AppendMenuW(m,0,3,L"切换大小");
   AppendMenuW(m,2048,0,0);AppendMenuW(m,0,4,L"退出");
   SetForegroundWindow(h);
   int action=TrackPopupMenu(m,258,pt.x,pt.y,0,h,0LL);DestroyMenu(m);
   if(action==4)ExitProcess(0);
-  if(action==1)hug=82;
+  if(action==1)play(HUG);
+  if(action>=5&&action<=9)play(action);
   if(action==2)still=!still;
   if(action==3){
    int old=width;width=width==240?320:width==320?160:240;
