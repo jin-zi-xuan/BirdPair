@@ -1,0 +1,21 @@
+name: Windows launch check
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  launch:
+    runs-on: windows-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: |
+          $bird = Start-Process .\BirdPair.exe -PassThru
+          try {
+            Start-Sleep -Seconds 24
+            $bird.Refresh()
+            if ($bird.HasExited) { throw "BirdPair exited ($($bird.ExitCode))" }
+            if (!$bird.Responding) { throw 'Window unresponsive' }
+          } finally {
+            if (!$bird.HasExited) { $bird.Kill() }
+          }
