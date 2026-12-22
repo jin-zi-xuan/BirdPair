@@ -22,16 +22,20 @@ static void clamp(){
 }
 extern const unsigned char cuddle[];
 enum {IDLE, WALK, BACK, LOOK, HUG, JUMP, DANCE, SLEEP, BALL, BOW};
-static int mode,age,indexAuto;
+static int mode,age;
 static const int duration[]={65,92,59,48,81,88,128,145,120,74};
-static const unsigned char sequence[]={IDLE,JUMP,LOOK,HUG,WALK,BALL,IDLE,BOW,BACK,DANCE,LOOK,HUG,SLEEP,WALK};
+static const unsigned char sequence[]={IDLE,JUMP,LOOK,HUG,WALK,BALL,BOW,BACK,DANCE,SLEEP};
 static void play(int next){mode=next;age=0;}
+static void nextAction(void){
+ unsigned i=0;
+ while(sequence[i]!=mode)i++;
+ do {i=(i+1)%sizeof(sequence);} while(still&&sequence[i]==WALK);
+ play(sequence[i]);
+}
+static void releaseClick(void){if(drag&&!moved)nextAction();drag=0;}
 static void advance(){
  tick=(tick+1)%9600;
- if(++age>=duration[mode]){
-  indexAuto=(indexAuto+1)%sizeof(sequence);
-  play(sequence[indexAuto]);
- }
+ if(++age>=2*duration[mode])nextAction();
  if(mode==WALK&&!still){
   pos.x+=dir;
   if(pos.x<=area.left||pos.x+width>=area.right)dir=-dir;
@@ -46,7 +50,7 @@ static int arc(int t,int n,int height){
 }
 static int movieFrame(){
  static const unsigned char delays[]={7,6,7,13,7,7,6,7,7,13,7,6,7,7,13,7,6,7,7,6,7,13,7,7,13,7,6,7,13,7,13,7,13,7,7,6,7,7,6,7,7,7};
- int time=age*4;
+ int time=(age%duration[HUG])*4;
  for(int i=0;i<42;i++){if(time<delays[i])return i;time-=delays[i];}
  return 41;
 }
@@ -128,8 +132,7 @@ static H proc(H h,U msg,H w,H l){
    }
   }return 0;
  case 0x202:
-  if(drag&&!moved)play(HUG);
-  drag=0;ReleaseCapture();paint();return 0;
+  releaseClick();ReleaseCapture();paint();return 0;
  case 0x215:drag=0;return 0;
  case 0x205:{
   menu=1;GetCursorPos(&pt);H m=CreatePopupMenu();
