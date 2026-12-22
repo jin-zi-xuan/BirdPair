@@ -16,7 +16,7 @@ imports(){
  rm "$name.dll"
 }
 imports kernel32 GetModuleHandleA ExitProcess
-imports gdi32 CreateCompatibleDC CreateDIBSection SelectObject
-imports user32 LoadCursorA RegisterClassA CreateWindowExA SetTimer DefWindowProcA GetMessageA DispatchMessageA ShowWindow SetCapture ReleaseCapture GetCursorPos CreatePopupMenu TrackPopupMenu AppendMenuW DestroyMenu SetForegroundWindow SystemParametersInfoA SetProcessDPIAware UpdateLayeredWindow
-gcc -Os -fpie -mabi=ms -mno-red-zone -fshort-wchar -fno-ident -fno-asynchronous-unwind-tables -ffreestanding -fno-stack-protector -c bird.c
+imports gdi32 GetDeviceCaps CreateSolidBrush DeleteObject SetTextColor SetBkMode RoundRect GetStockObject CreateFontW CreateCompatibleDC CreateDIBSection SelectObject
+imports user32 FillRect DrawTextW LoadCursorA RegisterClassA CreateWindowExA SetTimer DefWindowProcA GetMessageA DispatchMessageA ShowWindow SetCapture ReleaseCapture GetCursorPos CreatePopupMenu TrackPopupMenu AppendMenuW DestroyMenu SetForegroundWindow SystemParametersInfoA SetProcessDPIAware UpdateLayeredWindow
+gcc -Os -fno-jump-tables -fpie -mabi=ms -mno-red-zone -fshort-wchar -fno-ident -fno-asynchronous-unwind-tables -ffreestanding -fno-stack-protector -c bird.c
 ld -mi386pep --subsystem windows --no-insert-timestamp -s -e entry -o BirdPair.exe bird.o sprites.o user32.a gdi32.a kernel32.a

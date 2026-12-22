@@ -120,9 +120,67 @@ static void paint(){
  U blend=0x01ff0000;
  if(!UpdateLayeredWindow(win,0,&pos,&size,dc,&zero,0,&blend,2))ExitProcess(3);
 }
+// Owner-drawn rows keep native popup focus, dismissal and keyboard handling.
+extern H FillRect(),DrawTextW(),CreateSolidBrush(),DeleteObject(),SetTextColor(),SetBkMode(),RoundRect(),GetStockObject(),CreateFontW(),GetDeviceCaps();
+typedef struct {U type,id,item,w,h;H data;} Measure;
+typedef struct {U type,id,item,action,state;H hwnd,dc;Rect box;H data;} Draw;
+static int dpi;
+static int px(int n){return (n*dpi+48)/96;}
+static const unsigned short *label(U id){
+ switch(id){
+ case 1:return L"贴贴蹭蹭";
+ case 2:return still?L"继续散步":L"暂停散步";
+ case 3:return L"切换大小";
+ case 4:return L"回窝休息（退出）";
+ case 5:return L"轮流跳高";
+ case 6:return L"双鸟舞会";
+ case 7:return L"打个小盹";
+ case 8:return L"来回顶球";
+ case 9:return L"互相鞠躬";
+ default:return L"现在去散步";
+ }
+}
+static void paintRow(Draw *d){
+ static const unsigned char icons[][8]={
+ {0},{0,102,255,255,126,60,24,0},{0,102,102,102,102,102,102,0},
+ {255,129,129,129,241,145,145,255},{24,60,126,255,102,102,102,0},
+ {24,60,126,24,24,0,60,126},{15,9,15,9,9,57,123,48},
+ {28,48,96,96,99,126,60,0},{60,102,207,159,249,243,102,60},
+ {0,66,231,102,0,24,60,0},{96,102,6,96,96,6,6,0},
+ {32,48,56,60,56,48,32,0}};
+ static const U colors[]={0,0x8071ed,0x86a06b,0xc59095,0x657cab,0x4fa4ed,0xc483a6,0xcd9875,0x5199ea,0x879dc1,0x77a457,0x77a457};
+ U id=d->item;
+ if(!id||id>10)return;
+ H dc=d->dc;
+ Rect r=d->box;
+ H paper=CreateSolidBrush(0xf2faff);
+ FillRect(dc,&r,paper);DeleteObject(paper);
+ if(d->state&1){
+  H b=CreateSolidBrush(id==1||id==4?0xe1e2ff:0xd9f1e5);
+  H old=SelectObject(dc,b),pen=SelectObject(dc,GetStockObject(8));
+  RoundRect(dc,r.left+px(4),r.top+px(1),r.right-px(4),r.bottom-px(1),px(16),px(16));
+  SelectObject(dc,pen);SelectObject(dc,old);DeleteObject(b);
+ }
+ int k=id==2&&still?11:id,unit=px(2),x=r.left+px(16),y=(r.top+r.bottom)/2-4*unit;
+ H ink=CreateSolidBrush(colors[k]);
+ for(int j=0;j<8;j++)for(int i=0;i<8;i++)if(icons[k][j]&(128>>i)){
+  Rect dot={x+i*unit,y+j*unit,x+(i+1)*unit,y+(j+1)*unit};
+  FillRect(dc,&dot,ink);
+ }
+ DeleteObject(ink);
+ H font=CreateFontW(-px(15),0,0,0,500,0,0,0,1,0,0,5,0,L"Microsoft YaHei UI");
+ H old=SelectObject(dc,font);
+ int bg=SetBkMode(dc,1);
+ U color=SetTextColor(dc,id==4?0x565299:0x434b47);
+ r.left+=px(45);
+ DrawTextW(dc,label(id),-1,&r,36);
+ SetTextColor(dc,color);SetBkMode(dc,bg);SelectObject(dc,old);DeleteObject(font);
+}
 static H proc(H h,U msg,H w,H l){
  Point pt;
  switch(msg){
+ case 0x2c:{Measure *m=(Measure*)l;if(m&&m->type==1){m->w=px(182);m->h=px(33);return 1;}break;}
+ case 0x2b:{Draw *d=(Draw*)l;if(d&&d->type==1){paintRow(d);return 1;}break;}
  case 0x113:
   if(!drag&&!menu){advance();paint();}
   return 0;
@@ -140,14 +198,8 @@ static H proc(H h,U msg,H w,H l){
  case 0x215:drag=0;return 0;
  case 0x205:{
   menu=1;GetCursorPos(&pt);H m=CreatePopupMenu();
-  AppendMenuW(m,0,1,L"贴贴");
-  AppendMenuW(m,0,10,L"现在去散步");
-  AppendMenuW(m,0,5,L"轮流跳高");AppendMenuW(m,0,6,L"双鸟舞会");
-  AppendMenuW(m,0,7,L"打瞌睡");AppendMenuW(m,0,8,L"来回顶球");
-  AppendMenuW(m,0,9,L"互相鞠躬");AppendMenuW(m,2048,0,0);
-  AppendMenuW(m,0,2,still?L"继续散步":L"停止散步");
-  AppendMenuW(m,0,3,L"切换大小");
-  AppendMenuW(m,2048,0,0);AppendMenuW(m,0,4,L"退出");
+  static const unsigned char rows[]={1,10,5,6,7,8,9,0,2,3,0,4};
+  for(unsigned i=0;i<sizeof(rows);i++)AppendMenuW(m,rows[i]?256:2048,rows[i],0LL);
   SetForegroundWindow(h);
   int action=TrackPopupMenu(m,258,pt.x,pt.y,0,h,0LL);DestroyMenu(m);
   if(action==4)ExitProcess(0);
@@ -172,7 +224,7 @@ void entry(void){
  if(!RegisterClassA(&c))ExitProcess(1);
  pos.x=area.right-width-64;pos.y=area.bottom-170;clamp();
  win=CreateWindowExA(0x80088,c.name,c.name,0x80000000u,pos.x,pos.y,width,159,0LL,0LL,c.instance,0LL);
- dc=CreateCompatibleDC(0);
+ dc=CreateCompatibleDC(0);dpi=GetDeviceCaps(dc,88);if(dpi<96)dpi=96;
  int info[12]={40,320,-212,0x200001};
  H bitmap=CreateDIBSection(dc,info,0,&pixels,0LL,0);
  if(!bitmap||!win||!dc)ExitProcess(2);

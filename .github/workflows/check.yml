@@ -12,6 +12,25 @@ jobs:
         run: |
           $bird = Start-Process .\BirdPair.exe -PassThru
           try {
+            Start-Sleep -Seconds 2
+            Add-Type -TypeDefinition @'
+          using System;
+          using System.Runtime.InteropServices;
+          public class BirdCheck {
+            [DllImport("user32.dll")] public static extern IntPtr FindWindow(string cls,string name);
+            [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l);
+            [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+            [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h,out uint pid);
+          }
+          '@
+            $h = [BirdCheck]::FindWindow("BirdPair","BirdPair")
+            if ($h -eq [IntPtr]::Zero -or ![BirdCheck]::PostMessage($h,0x205,[IntPtr]::Zero,[IntPtr]::Zero)) { throw "Window missing" }
+            Start-Sleep -Seconds 2
+            $popup = [BirdCheck]::FindWindow("#32768",$null)
+            [uint32]$ownerId = 0
+            [void][BirdCheck]::GetWindowThreadProcessId($popup,[ref]$ownerId)
+            if ($ownerId -ne $bird.Id -or ![BirdCheck]::IsWindowVisible($popup)) { throw "Menu missing" }
+            [void][BirdCheck]::PostMessage($h,0x1f,[IntPtr]::Zero,[IntPtr]::Zero)
             Start-Sleep -Seconds 80
             $bird.Refresh()
             if ($bird.HasExited) { throw "BirdPair exited ($($bird.ExitCode))" }
